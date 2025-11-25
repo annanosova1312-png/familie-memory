@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Familie Memory!</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Comic Neue', 'Fredoka', cursive, sans-serif;
+      background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 15px;
+    }
+
+    h1 {
+      font-size: 2.6rem;
+      color: #d32f2f;
+      text-shadow: 2px 2px 0 #fff;
+      margin: 12px 0;
+      text-align: center;
+    }
+
+    .subtitle {
+      font-size: 1.3rem;
+      color: #5d4037;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+
+    .game-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      max-width: 600px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      aspect-ratio: 1;
+      perspective: 1000px;
+      cursor: pointer;
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.5s;
+      transform-style: preserve-3d;
+    }
+
+    .card.flipped .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card-front, .card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      border-radius: 20px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+
+    .card-front {
+      background: radial-gradient(circle, #64b5f6, #1976d2);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      color: white;
+      font-size: 2rem;
+      border: 4px solid white;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+      background: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .card-back img {
+      max-width: 85%;
+      max-height: 85%;
+      object-fit: contain;
+    }
+
+    .reset-btn {
+      margin-top: 20px;
+      padding: 10px 22px;
+      font-size: 1.2rem;
+      background: #ff9800;
+      color: white;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      font-weight: bold;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+      transition: background 0.3s;
+    }
+
+    .reset-btn:hover {
+      background: #f57c00;
+    }
+
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <h1>Familie Memory!</h1>
+  <div class="subtitle">Finde alle Paare! 👨‍👩‍👧‍👦</div>
+  <div class="game-board" id="game-board"></div>
+  <button class="reset-btn" onclick="initGame()">Neues Spiel</button>
+
+  <canvas id="confetti-canvas"></canvas>
+
+  <script>
+    const cardImages = [
+      'opa.jpeg',
+      'oma.jpeg',
+      'mutter.jpeg',
+      'vater.jpeg',
+      'bruder.jpeg',
+      'schwester.jpeg'
+    ];
+
+    const nameMap = {
+      'opa.jpeg': 'Opa',
+      'oma.jpeg': 'Oma',
+      'mutter.jpeg': 'Mutter',   // ← Исправлено: было 'Mama'
+      'vater.jpeg': 'Vater',     // ← Исправлено: было 'Papa'
+      'bruder.jpeg': 'Bruder',
+      'schwester.jpeg': 'Schwester'
+    };
+
+    let flippedCards = [];
+    let lockBoard = false;
+    let matchedCount = 0;
+    const totalPairs = cardImages.length;
+
+    const canvas = document.getElementById('confetti-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function speak(text) {
+      if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'de-DE';
+        utterance.rate = 0.9;
+        utterance.pitch = 1.1;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(utterance);
+      }
+    }
+
+    function createBoard() {
+      const board = document.getElementById('game-board');
+      board.innerHTML = '';
+      flippedCards = [];
+      lockBoard = false;
+      matchedCount = 0;
+
+      const gameImages = [...cardImages, ...cardImages];
+      const shuffled = gameImages.sort(() => Math.random() - 0.5);
+
+      shuffled.forEach(img => {
+        const card = document.createElement('div');
+        card.classList.add('card');
+        card.innerHTML = `
+          <div class="card-inner">
+            <div class="card-front">?</div>
+            <div class="card-back">
+              <img src="${img}" alt="Familienmitglied">
+            </div>
+          </div>
+        `;
+        card.addEventListener('click', () => flipCard(card, img));
+        board.appendChild(card);
+      });
+    }
+
+    function flipCard(card, img) {
+      if (lockBoard || card.classList.contains('flipped')) return;
+      card.classList.add('flipped');
+      flippedCards.push({ card, img });
+
+      if (flippedCards.length === 2) {
+        lockBoard = true;
+        const [first, second] = flippedCards;
+        if (first.img === second.img) {
+          matchedCount++;
+          const name = nameMap[img] || 'Familienmitglied';
+
+          // ✅ Сначала вопрос
+          speak('Wer ist das?');
+
+          // ✅ Ответ — ТОЛЬКО через 5 секунд
+          setTimeout(() => {
+            speak(`Das ist ${name}!`);
+          }, 5000); // ← 5000 мс = 5 секунд
+
+          flippedCards = [];
+          lockBoard = false;
+          playConfetti();
+
+          if (matchedCount === totalPairs) {
+            setTimeout(() => {
+              speak('Alles gefunden! Super gemacht!');
+            }, 1000);
+          }
+        } else {
+          setTimeout(() => {
+            first.card.classList.remove('flipped');
+            second.card.classList.remove('flipped');
+            flippedCards = [];
+            lockBoard = false;
+          }, 1000);
+        }
+      }
+    }
+
+    function playConfetti() {
+      const particles = [];
+      const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'];
+      const centerX = canvas.width / 2;
+      const centerY = canvas.height / 2;
+
+      for (let i = 0; i < 30; i++) {
+        particles.push({
+          x: centerX,
+          y: centerY,
+          size: Math.random() * 6 + 2,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          speedX: (Math.random() - 0.5) * 8,
+          speedY: (Math.random() - 0.5) * 8 - 4,
+          life: 30
+        });
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let alive = false;
+        particles.forEach(p => {
+          p.x += p.speedX;
+          p.y += p.speedY;
+          p.life--;
+          if (p.life > 0) {
+            alive = true;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.size, p.size);
+          }
+        });
+        if (alive) requestAnimationFrame(animate);
+      }
+      animate();
+    }
+
+    function initGame() {
+      createBoard();
+    }
+
+    window.onload = initGame;
+  </script>
+</body>
+</html>
