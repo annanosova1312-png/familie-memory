@@ -231,10 +231,14 @@
           playConfetti();
 
           if (matchedCount === totalPairs) {
-            setTimeout(() => {
-              speak('Alles gefunden! Super gemacht!');
-            }, 1000);
-          }
+    setTimeout(() => {
+        speak('Alles gefunden! Super gemacht!');
+    }, 1000);
+
+    // 🎉 Сообщаем родителю, что задание выполнено
+    window.parent.postMessage("tablet-complete", "*");
+}
+
         } else {
           setTimeout(() => {
             first.card.classList.remove('flipped');
